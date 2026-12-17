@@ -398,6 +398,13 @@ body { font-family: 'Plus Jakarta Sans', sans-serif; }
     }
 
 
+    /* Prevent focus zoom without restricting pinch zoom. The iframe is narrow even on desktop. */
+    @media (pointer: coarse) {
+        #widget-panel .chat-input-field,
+        #widget-panel #live-chat-input {
+            font-size: 16px;
+        }
+    }
 </style>
 </head>
 <body>
