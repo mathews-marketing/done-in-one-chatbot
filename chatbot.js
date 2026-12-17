@@ -143,7 +143,12 @@ function createAttributionCollector() {
             }
         }
     };
+    let syncGreeting = () => {};
     function applyHostContext(data) {
+        if (typeof data.bubbleAllowed === 'boolean') {
+            hostContext.bubbleAllowed = data.bubbleAllowed;
+            syncGreeting();
+        }
         hostContext = {
             ...hostContext,
             pageUrl: typeof data.pageUrl === 'string' ? data.pageUrl : hostContext.pageUrl,
@@ -354,7 +359,32 @@ function createAttributionCollector() {
 
         }
 
-        setTimeout(triggerNotification, 3000);
+        const standalone = window.parent === window;
+        const phone = window.matchMedia('(max-width: 767px)');
+        let elapsed = false;
+        const canGreet = () => standalone ? (!phone.matches || elapsed)
+            : (hostContext.bubbleAllowed ?? elapsed);
+        syncGreeting = () => {
+            if (canGreet()) {
+                triggerNotification();
+            } else {
+                triggerBubble.style.display = 'none';
+                notificationBadge.style.display = 'none';
+                badgeVisible = false;
+            }
+        };
+        // Also support direct index.html tests and previously cached launchers.
+        if (standalone || hostContext.bubbleAllowed === undefined) {
+            const start = () => {
+                const loadedAt = performance.getEntriesByType('navigation')[0]?.loadEventStart || performance.now();
+                setTimeout(() => { elapsed = true; syncGreeting(); },
+                    Math.max(0, 15000 - (performance.now() - loadedAt)));
+            };
+            if (document.readyState === 'complete') start();
+            else window.addEventListener('load', start, { once: true });
+            if (standalone) phone.addEventListener('change', syncGreeting);
+        }
+        syncGreeting();
 
         const unlockAudio = () => {
 
@@ -409,7 +439,7 @@ function createAttributionCollector() {
 
                 }, 250);
 
-                triggerBubble.style.display = 'block'; triggerBubble.classList.remove('opacity-0', 'scale-95', 'translate-y-3', 'pointer-events-none');
+                triggerBubble.style.display = canGreet() ? 'block' : 'none'; triggerBubble.classList.remove('opacity-0', 'scale-95', 'translate-y-3', 'pointer-events-none');
 
                 triggerText.textContent = savedName ? `Hi, ${savedName}! Have a question?` : "Have questions? We’re online and happy to help";
 

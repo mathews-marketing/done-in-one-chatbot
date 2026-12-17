@@ -154,6 +154,21 @@ function createAttributionCollector() {
 
     // Use the HOST viewport: the narrow iframe is also narrow on desktop.
     const mobileViewport = window.matchMedia('(max-width: 767px)');
+    let delayElapsed = false;
+    const bubbleAllowed = () => !mobileViewport.matches || delayElapsed;
+    function syncBubble() {
+      resizeFrame();
+      sendContext();
+    }
+    function startDelay() {
+      const loadedAt = performance.getEntriesByType('navigation')[0]?.loadEventStart || performance.now();
+      setTimeout(() => {
+        delayElapsed = true;
+        if (mobileViewport.matches) syncBubble();
+      }, Math.max(0, 15000 - (performance.now() - loadedAt)));
+    }
+    if (document.readyState === 'complete') startDelay();
+    else window.addEventListener('load', startDelay, { once: true });
     let widgetOpen = false;
     let closeResizeTimer;
     function resizeFrame() {
@@ -162,17 +177,17 @@ function createAttributionCollector() {
       const availableHeight = mobileViewport.matches
         ? `calc(100dvh - ${mobileBottom - 16}px - env(safe-area-inset-bottom, 0px))` : '100dvh';
       frame.style.setProperty('bottom', bottom, 'important');
-      frame.style.setProperty('width', widgetOpen ? 'min(374px, 100vw)' : 'min(290px, 100vw)', 'important');
-      frame.style.setProperty('height', `min(${widgetOpen ? 680 : 110}px, ${availableHeight})`, 'important');
+      frame.style.setProperty('width', widgetOpen ? 'min(374px, 100vw)' : bubbleAllowed() ? 'min(290px, 100vw)' : '86px', 'important');
+      frame.style.setProperty('height', `min(${widgetOpen ? 680 : bubbleAllowed() ? 110 : 86}px, ${availableHeight})`, 'important');
     }
     resizeFrame();
-    if (mobileViewport.addEventListener) mobileViewport.addEventListener('change', resizeFrame);
-    else mobileViewport.addListener(resizeFrame);
+    if (mobileViewport.addEventListener) mobileViewport.addEventListener('change', syncBubble);
+    else mobileViewport.addListener(syncBubble);
 
     function sendContext(requestId, tracking = attributionCollector.snapshot()) {
       frame.contentWindow?.postMessage({
         type: 'archie-host-context', requestId,
-        hostOrigin: window.location.origin,
+        hostOrigin: window.location.origin, bubbleAllowed: bubbleAllowed(),
         pageUrl: window.location.href,
         pageTitle: document.title || '',
         referrer: document.referrer || '',
