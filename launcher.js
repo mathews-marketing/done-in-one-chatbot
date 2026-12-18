@@ -171,7 +171,29 @@ function createAttributionCollector() {
     else window.addEventListener('load', startDelay, { once: true });
     let widgetOpen = false;
     let closeResizeTimer;
+    const vv = window.visualViewport;
+    const landscapePhone = matchMedia('(pointer: coarse) and (max-height: 500px) and (orientation: landscape)');
+    const takeover = () => widgetOpen && (mobileViewport.matches || landscapePhone.matches);
+    let expanded = false;
     function resizeFrame() {
+      const full = takeover();
+      if (expanded !== full) {
+        expanded = full;
+        frame.contentWindow?.postMessage({type:'archie-fullscreen', full}, frameOrigin);
+      }
+      frame.style.setProperty('top', full ? (vv?.offsetTop || 0) + 'px' : 'auto', 'important');
+      frame.style.setProperty('left', full ? (vv?.offsetLeft || 0) + 'px' : '0', 'important');
+      if (full) {
+        frame.style.setProperty('bottom', 'auto', 'important');
+        frame.style.setProperty('width', vv ? vv.width + 'px' : '100vw', 'important');
+        frame.style.setProperty('height', vv ? vv.height + 'px' : '100dvh', 'important');
+        frame.style.setProperty('padding', 'env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)', 'important');
+        frame.style.setProperty('box-sizing','border-box','important');
+        frame.style.setProperty('background','white','important');
+        return;
+      }
+      frame.style.setProperty('background','transparent','important');
+      frame.style.setProperty('padding','0','important');
       const bottom = mobileViewport.matches
         ? `calc(${mobileBottom - 16}px + env(safe-area-inset-bottom, 0px))` : '0px';
       const availableHeight = mobileViewport.matches
@@ -180,6 +202,10 @@ function createAttributionCollector() {
       frame.style.setProperty('width', widgetOpen ? 'min(374px, 100vw)' : bubbleAllowed() ? 'min(290px, 100vw)' : '86px', 'important');
       frame.style.setProperty('height', `min(${widgetOpen ? 680 : bubbleAllowed() ? 110 : 86}px, ${availableHeight})`, 'important');
     }
+    function fitOpenChat() { if (widgetOpen) resizeFrame(); }
+    window.addEventListener('resize', fitOpenChat);
+    vv?.addEventListener('resize', fitOpenChat);
+    vv?.addEventListener('scroll', fitOpenChat);
     resizeFrame();
     if (mobileViewport.addEventListener) mobileViewport.addEventListener('change', syncBubble);
     else mobileViewport.addListener(syncBubble);
@@ -210,7 +236,7 @@ function createAttributionCollector() {
       if (data?.type === 'archie-widget-size') {
         widgetOpen = data.open === true;
         clearTimeout(closeResizeTimer);
-        if (widgetOpen) resizeFrame(); else closeResizeTimer = setTimeout(resizeFrame, 280);
+        if (widgetOpen || expanded) resizeFrame(); else closeResizeTimer = setTimeout(resizeFrame, 280);
       }
       if (data?.type === 'archie-storage-set' && keys.includes(data.key) && typeof data.value === 'string') {
         try { window.localStorage.setItem(data.key, data.value); } catch (_) {}
